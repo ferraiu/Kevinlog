@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kevin’s Puppy Log</title>
+<meta name="claude:search" content="A puppy schedule tracker. Tap wake up, pee, poop, fed, water, walk, play or nap, set the time, and see the day’s timeline.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef5f2;--card:#fff;--ink:#173b35;--dim:#55736d;--line:#c5dbd4;--acc:#ffc845;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10231f;--card:#193530;--ink:#e8f4f0;--dim:#9dbcb4;--line:#2d5049}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10231f;--card:#193530;--ink:#e8f4f0;--dim:#9dbcb4;--line:#2d5049}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Fredoka,system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:16px}
+h1{margin:0 0 12px;font-size:28px}
+button,input{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px;min-height:46px}
+button{cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.grid button{font-size:18px;text-align:left}
+.grid .on,#save{background:var(--acc);border-color:var(--acc);color:#173b35}
+.row{display:flex;gap:8px;align-items:center;margin:10px 0}
+.row input{flex:1;min-width:0}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+li b{min-width:82px}li span{flex:1}
+li button{border:0;background:none;color:var(--dim)}
+p{color:var(--dim)}
+[hidden]{display:none!important}
+</style>
+<main>
+<h1>🐶 Kevin’s day</h1>
+<button id="login" hidden>Sign in with Google</button>
+<div class="grid" id="acts"></div>
+<div class="row" id="form" hidden><input type="time" id="time" aria-label="Time"><button id="save">Save</button></div>
+<div class="row"><input type="date" id="day" aria-label="Day shown"></div>
+<p id="msg" role="status">Loading…</p>
+<ul id="list"></ul>
+</main>
+<script>
+const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+let picked,entries=[],col=null,ready=false;
+$('day').value=today();
+['☀️ Wake up','💧 Pee','💩 Poop','🍽️ Fed','🥣 Water','🦮 Walk','🎾 Play','😴 Nap'].forEach(a=>{
+ const b=document.createElement('button');b.textContent=a;
+ b.onclick=()=>{picked=a;document.querySelectorAll('.grid button').forEach(x=>x.classList.toggle('on',x===b));
+  const d=new Date();$('time').value=pad(d.getHours())+':'+pad(d.getMinutes());$('form').hidden=false;$('save').textContent='Save '+a.slice(a.indexOf(' ')+1).toLowerCase()};
+ $('acts').append(b)});
+const nice=t=>{const[h,m]=t.split(':');return (h%12||12)+':'+m+(h<12?' am':' pm')};
+function render(){
+ const rows=entries.filter(e=>e.day===$('day').value).sort((a,b)=>a.time.localeCompare(b.time));
+ $('list').textContent='';
+ rows.forEach(e=>{const li=document.createElement('li'),t=document.createElement('b'),s=document.createElement('span'),x=document.createElement('button');
+  t.textContent=nice(e.time);s.textContent=e.act;x.textContent='✕';x.setAttribute('aria-label','Delete '+e.act);
+  x.onclick=()=>{if(x.textContent==='✕'){x.textContent='Delete?';return}remove(e.id)};
+  li.append(t,s,x);$('list').append(li)});
+ $('msg').textContent=rows.length?'':'Nothing logged for this day. Tap a button above.';
+}
+const local=()=>{try{return JSON.parse(localStorage.getItem('puppy'))||[]}catch(e){return[]}};
+const keep=()=>{try{localStorage.setItem('puppy',JSON.stringify(entries))}catch(e){}};
+const fail=()=>{$('msg').textContent='That didn’t save or load. Check your connection or access, then try again.'};
+async function remove(id){
+ try{if(col)await col.doc(id).delete();else{entries=entries.filter(e=>e.id!==id);keep();render()}}catch(e){fail()}}
+$('save').onclick=async()=>{
+ if(!ready||!$('time').value)return;
+ const id='e'+Date.now()+Math.floor(Math.random()*1e4),e={day:$('day').value,time:$('time').value,act:picked};
+ $('form').hidden=true;document.querySelectorAll('.on').forEach(x=>x.classList.remove('on'));
+ try{if(col)await col.doc(id).set(e);else{entries.push({id,...e});keep();render()}}catch(err){fail()}};
+$('day').onchange=render;
+</script>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,collection,doc,setDoc,deleteDoc,onSnapshot}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyA0PYkprV_bzXTwfOSU4nOT_fzaBR0VLwM",authDomain:"kevinslog-8baba.firebaseapp.com",projectId:"kevinslog-8baba",storageBucket:"kevinslog-8baba.firebasestorage.app",messagingSenderId:"81454377789",appId:"1:81454377789:web:425abbd6b8ea07ce5db354"});
+const auth=getAuth(app),db=getFirestore(app);
+let stop;
+$('login').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>{$('msg').textContent='Sign-in didn’t work: '+e.code});
+onAuthStateChanged(auth,user=>{
+ if(stop)stop();
+ $('login').hidden=!!user;$('acts').hidden=!user;ready=false;
+ if(!user){entries=[];render();$('msg').textContent='Sign in to see Kevin’s log.';return}
+ col={doc:id=>({set:e=>setDoc(doc(db,'log',id),e),delete:()=>deleteDoc(doc(db,'log',id))})};
+ let moved=false;
+ stop=onSnapshot(collection(db,'log'),snap=>{
+  ready=true;entries=snap.docs.map(d=>({id:d.id,...d.data()}));render();
+  if(!moved&&!snap.metadata.fromCache){moved=true;
+   const old=local();
+   Promise.all(old.map(({id,...e})=>col.doc(id).set(e))).then(()=>{try{localStorage.removeItem('puppy')}catch(e){}}).catch(fail)}
+ },()=>{$('msg').textContent='This account can’t open the log. Check the Firestore rules.'});
+});
+</script>
